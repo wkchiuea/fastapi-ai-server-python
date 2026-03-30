@@ -1,5 +1,6 @@
 fastapi[standard]
 pydantic
+python-dotenv
 pyjwt
 pwdlib[argon2]
 sqlmodel
