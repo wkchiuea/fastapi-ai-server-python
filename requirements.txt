@@ -1,0 +1,15 @@
+fastapi[standard]
+pydantic
+pyjwt
+pwdlib[argon2]
+sqlmodel
+transformers==4.32.0 
+peft==0.5.0
+sentencepiece
+accelerate
+torch
+langchain
+langchain-community
+langchain-huggingface
+langchain-google-genai
+langchain-core
