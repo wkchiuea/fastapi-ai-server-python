@@ -3,11 +3,10 @@
 
 Example:
 
-    .venv/bin/python scripts/download_hf_model.py --dest models/Phi-4-mini-instruct
+    .venv/bin/python scripts/download_hf_model.py --repo microsoft/Phi-4-mini-instruct --dest models/Phi-4
 
-Put the printed absolute path into `.env`:
-
-    HF_LOCAL_MODEL_ID=/full/path/to/models/Phi-4-mini-instruct
+Default server config uses ``HF_LOCAL_MODEL_ID=models/Phi-4`` (under project root). You can rely on that
+and skip changing `.env` after download.
 
 Optional — avoid any Hub access when the app starts (must use a complete local_dir):
 
@@ -23,7 +22,7 @@ The script loads `.env` from the project root first, then applies the rules abov
 
 CLI equivalent:
 
-    huggingface-cli download microsoft/Phi-4-mini-instruct --local-dir models/Phi-4-mini-instruct
+    huggingface-cli download microsoft/Phi-4-mini-instruct --local-dir models/Phi-4
 
 Why it can look "stuck" (token does not make the network faster):
 
@@ -80,8 +79,8 @@ def main() -> None:
     parser.add_argument(
         "--dest",
         type=Path,
-        default=Path("models") / "Phi-4-mini-instruct",
-        help="Target directory (created if missing)",
+        default=Path("models") / "Phi-4",
+        help="Target directory (default: models/Phi-4; matches server HF_LOCAL_MODEL_ID)",
     )
     parser.add_argument(
         "--max-workers",

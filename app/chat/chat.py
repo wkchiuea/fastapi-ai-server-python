@@ -17,9 +17,9 @@ class ChatResponse(BaseModel):
 
 
 @router.post("/simple", response_model=ChatResponse)
-async def simple_chat(
+def simple_chat(
     body: ChatRequest,
     llm: BaseChatModel = Depends(get_llm),
 ):
-    result = await llm.ainvoke([HumanMessage(content=body.message)])
+    result = llm.invoke([HumanMessage(content=body.message)])
     return ChatResponse(reply=result.content)

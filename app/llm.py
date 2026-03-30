@@ -6,12 +6,110 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+# Project root (parent of `app/`), so HF_LOCAL_MODEL_ID=models/Phi-4 works no matter the process cwd.
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+
+_DEFAULT_HF_LOCAL_DIR = "models/Phi-4-mini-instruct"
+
+
+def _user_intended_filesystem_model_ref(raw: str) -> bool:
+    s = raw.strip()
+    if not s:
+        return False
+    if s.startswith("~"):
+        return True
+    if Path(s).is_absolute():
+        return True
+    return s.startswith(("./", "../", "models/"))
+
+
+def _resolve_hf_local_model_dir(raw: str) -> Path | None:
+    """Return absolute path to a snapshot directory, or None to use ``raw`` as a Hub model id."""
+    expanded = Path(raw).expanduser()
+    candidates = [
+        expanded,
+        _REPO_ROOT / raw,
+        Path.cwd() / raw,
+    ]
+    seen: set[Path] = set()
+    for c in candidates:
+        try:
+            resolved = c.resolve()
+        except OSError:
+            continue
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if resolved.is_dir():
+            return resolved
+    return None
+
+
+def _local_model_destination_path(raw: str) -> Path:
+    """Where a filesystem ``HF_LOCAL_MODEL_ID`` should live (used for auto-download)."""
+    p = Path(raw.strip()).expanduser()
+    if p.is_absolute():
+        return p.resolve()
+    if raw.strip().startswith(("./", "../")):
+        return (Path.cwd() / p).resolve()
+    return (_REPO_ROOT / raw).resolve()
+
+
+def _snapshot_token_for_hub() -> bool | str:
+    """Same semantics as ``scripts/download_hf_model.py`` (env + ``huggingface-cli login``)."""
+    from huggingface_hub import get_token
+
+    explicit = (
+        os.environ.get("HF_TOKEN")
+        or os.environ.get("HUGGINGFACE_HUB_TOKEN")
+        or os.environ.get("HF_KEY")
+    )
+    if explicit:
+        return explicit
+    if get_token():
+        return True
+    return False
+
+
+def _ensure_hf_snapshot_on_disk(raw: str) -> Path:
+    """If the local folder is missing, ``snapshot_download`` into :func:`_local_model_destination_path`."""
+    from huggingface_hub import snapshot_download
+
+    auto = os.getenv("HF_AUTO_DOWNLOAD", "true").lower() in ("1", "true", "yes")
+    if not auto:
+        raise RuntimeError(
+            f"No model directory for HF_LOCAL_MODEL_ID={raw!r}. "
+            "Set HF_AUTO_DOWNLOAD=true or run scripts/download_hf_model.py."
+        )
+
+    dest = _local_model_destination_path(raw)
+    repo_id = os.getenv("HF_LOCAL_REPO_ID", "microsoft/Phi-4-mini-instruct")
+    max_workers = max(1, int(os.getenv("HF_SNAPSHOT_MAX_WORKERS", "4")))
+    token = _snapshot_token_for_hub()
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    logger.warning(
+        "No snapshot at %s — downloading %r from Hugging Face (first start can take a long time).",
+        dest,
+        repo_id,
+    )
+    snapshot_download(
+        repo_id=repo_id,
+        local_dir=str(dest),
+        token=token,
+        max_workers=max_workers,
+        etag_timeout=30.0,
+    )
+    if not dest.is_dir():
+        raise RuntimeError(f"Download finished but path is not a directory: {dest}")
+    return dest
+
 
 def _build_local_phi_pipeline_llm(temperature: float):
-    """Local transformers pipeline + ChatHuggingFace (default: Phi-4-mini-instruct)."""
+    """Local transformers pipeline + ChatHuggingFace; defaults to ``models/Phi-4`` under the repo."""
     from langchain_huggingface import ChatHuggingFace, HuggingFacePipeline
 
-    model_id = os.getenv("HF_LOCAL_MODEL_ID", "microsoft/Phi-4-mini-instruct")
+    raw = os.getenv("HF_LOCAL_MODEL_ID", _DEFAULT_HF_LOCAL_DIR)
     task = os.getenv("HF_LOCAL_TASK", "text-generation")
     device_map = os.getenv("HF_DEVICE_MAP", "auto")
     max_new_tokens = int(os.getenv("HF_MAX_NEW_TOKENS", "512"))
@@ -24,17 +122,26 @@ def _build_local_phi_pipeline_llm(temperature: float):
     if do_sample:
         pipeline_kwargs["temperature"] = temperature
 
-    local_dir = Path(model_id).expanduser()
-    if local_dir.is_dir():
+    local_snapshot = _resolve_hf_local_model_dir(raw)
+    if local_snapshot is not None:
+        model_id = str(local_snapshot)
         logger.info(
-            "Loading Hugging Face model from disk %s (pre-downloaded folder).",
-            local_dir.resolve(),
+            "Loading Hugging Face model from disk %s (no Hub download).",
+            local_snapshot,
+        )
+    elif _user_intended_filesystem_model_ref(raw):
+        local_snapshot = _ensure_hf_snapshot_on_disk(raw)
+        model_id = str(local_snapshot)
+        logger.info(
+            "Loading Hugging Face model from disk %s (after ensure-download).",
+            local_snapshot,
         )
     else:
-        logger.info(
-            "Loading Hugging Face model %r via Hub (weights may download on first use; can be slow). "
-            "Pre-download with: python scripts/download_hf_model.py --dest models/Phi-4-mini-instruct",
-            model_id,
+        model_id = raw
+        logger.warning(
+            "Loading Hugging Face model %r via Hub (will download/cache). "
+            "For an offline folder set HF_LOCAL_MODEL_ID=models/Phi-4 after running the download script.",
+            raw,
         )
     hf = HuggingFacePipeline.from_model_id(
         model_id=model_id,
