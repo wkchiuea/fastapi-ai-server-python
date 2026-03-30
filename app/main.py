@@ -6,6 +6,7 @@ from fastapi import FastAPI
 load_dotenv()
 
 from app.chat.chat import router as chat_router
+from app.diagnostics import router as diagnostics_router
 from app.llm import build_chat_model
 
 
@@ -18,6 +19,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 app.include_router(chat_router)
+app.include_router(diagnostics_router)
 
 
 @app.get("/")

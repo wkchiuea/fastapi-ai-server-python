@@ -106,7 +106,7 @@ def _build_gguf_llm(temperature: float):
         n_gpu_layers=n_gpu_layers,
         n_threads=n_threads,
         verbose=verbose,
-        streaming=False,
+        streaming=True,
     )
 
 
