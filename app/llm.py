@@ -110,6 +110,36 @@ def _build_gguf_llm(temperature: float):
     )
 
 
+def _build_google_llm(temperature: float):
+    key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
+    if not key:
+        raise RuntimeError(
+            "CHAT_PROVIDER=google requires GOOGLE_API_KEY or GEMINI_API_KEY in the environment "
+            "(e.g. in .env). Or set CHAT_PROVIDER=local to use the Hugging Face model."
+        )
+    from langchain_google_genai import ChatGoogleGenerativeAI
+
+    return ChatGoogleGenerativeAI(
+        model=os.getenv("GOOGLE_GENAI_MODEL", "gemini-2.0-flash"),
+        temperature=temperature,
+        google_api_key=key,
+    )
+
+
+def _build_anthropic_llm(temperature: float):
+    if not os.getenv("ANTHROPIC_API_KEY"):
+        raise RuntimeError(
+            "CHAT_PROVIDER=anthropic requires ANTHROPIC_API_KEY. "
+            "Or set CHAT_PROVIDER=local for the Hugging Face pipeline."
+        )
+    from langchain_anthropic import ChatAnthropic
+
+    return ChatAnthropic(
+        model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-20250514"),
+        temperature=temperature,
+    )
+
+
 def build_chat_model():
     # Default to local so a fresh clone works without cloud API keys; use CHAT_PROVIDER=google etc. otherwise.
     provider = os.getenv("CHAT_PROVIDER", "local").lower()
@@ -122,32 +152,10 @@ def build_chat_model():
         return _build_local_phi_pipeline_llm(temperature)
 
     if provider == "google":
-        key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
-        if not key:
-            raise RuntimeError(
-                "CHAT_PROVIDER=google requires GOOGLE_API_KEY or GEMINI_API_KEY in the environment "
-                "(e.g. in .env). Or set CHAT_PROVIDER=local to use the Hugging Face model."
-            )
-        from langchain_google_genai import ChatGoogleGenerativeAI
-
-        return ChatGoogleGenerativeAI(
-            model=os.getenv("GOOGLE_GENAI_MODEL", "gemini-2.0-flash"),
-            temperature=temperature,
-            google_api_key=key,
-        )
+        return _build_google_llm(temperature)
 
     if provider == "anthropic":
-        if not os.getenv("ANTHROPIC_API_KEY"):
-            raise RuntimeError(
-                "CHAT_PROVIDER=anthropic requires ANTHROPIC_API_KEY. "
-                "Or set CHAT_PROVIDER=local for the Hugging Face pipeline."
-            )
-        from langchain_anthropic import ChatAnthropic
-
-        return ChatAnthropic(
-            model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-20250514"),
-            temperature=temperature,
-        )
+        return _build_anthropic_llm(temperature)
 
     raise ValueError(
         f"Unsupported CHAT_PROVIDER={provider!r}. "

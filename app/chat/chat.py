@@ -24,6 +24,7 @@ def simple_chat(
     result = llm.invoke([HumanMessage(content=body.message)])
     return ChatResponse(reply=result.content)
 
+
 @router.post("/stream", response_model=ChatResponse)
 def stream_chat(
     body: ChatRequest,
