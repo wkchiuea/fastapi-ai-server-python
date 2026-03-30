@@ -15,3 +15,4 @@ langchain-google-genai
 langchain-huggingface
 langchain-community
 langchain-core
+llama-cpp-python

@@ -45,10 +45,52 @@ def _build_local_phi_pipeline_llm(temperature: float):
     return ChatHuggingFace(llm=hf)
 
 
+def _build_gguf_llm(temperature: float):
+    """Load a single .gguf file via llama.cpp (e.g. wget from Hugging Face)."""
+    from langchain_community.chat_models.llamacpp import ChatLlamaCpp
+
+    raw = os.getenv("GGUF_MODEL_PATH")
+    if not raw:
+        raise RuntimeError(
+            "CHAT_PROVIDER=gguf requires GGUF_MODEL_PATH pointing to a .gguf file "
+            "(see .env.example for wget instructions)."
+        )
+    path = Path(raw).expanduser().resolve()
+    if not path.is_file():
+        raise RuntimeError(f"GGUF_MODEL_PATH is not a file: {path}")
+
+    n_ctx = int(os.getenv("GGUF_N_CTX", "4096"))
+    max_tokens = int(os.getenv("GGUF_MAX_TOKENS", "512"))
+    n_gpu_layers_raw = os.getenv("GGUF_N_GPU_LAYERS")
+    n_gpu_layers: int | None
+    if n_gpu_layers_raw is None or n_gpu_layers_raw.strip() == "":
+        n_gpu_layers = None
+    else:
+        n_gpu_layers = int(n_gpu_layers_raw)
+    n_threads_raw = os.getenv("GGUF_N_THREADS")
+    n_threads = int(n_threads_raw) if n_threads_raw else None
+    verbose = os.getenv("GGUF_VERBOSE", "false").lower() in ("1", "true", "yes")
+
+    logger.info("Loading GGUF via llama.cpp: %s (n_ctx=%s)", path, n_ctx)
+    return ChatLlamaCpp(
+        model_path=str(path),
+        temperature=temperature,
+        max_tokens=max_tokens,
+        n_ctx=n_ctx,
+        n_gpu_layers=n_gpu_layers,
+        n_threads=n_threads,
+        verbose=verbose,
+        streaming=False,
+    )
+
+
 def build_chat_model():
     # Default to local so a fresh clone works without cloud API keys; use CHAT_PROVIDER=google etc. otherwise.
     provider = os.getenv("CHAT_PROVIDER", "local").lower()
     temperature = float(os.getenv("CHAT_TEMPERATURE", "0.7"))
+
+    if provider in ("gguf", "llamacpp"):
+        return _build_gguf_llm(temperature)
 
     if provider in ("local", "huggingface", "hf"):
         return _build_local_phi_pipeline_llm(temperature)
@@ -83,5 +125,5 @@ def build_chat_model():
 
     raise ValueError(
         f"Unsupported CHAT_PROVIDER={provider!r}. "
-        "Use 'google', 'anthropic', or 'local' (Hugging Face pipeline)."
+        "Use 'google', 'anthropic', 'local' (transformers), or 'gguf' (llama.cpp .gguf)."
     )
