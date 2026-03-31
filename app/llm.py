@@ -140,6 +140,23 @@ def _build_anthropic_llm(temperature: float):
     )
 
 
+def _build_poe_llm(temperature: float):
+    base_url = "https://api.poe.com/v1"
+    api_key = os.getenv("POE_API_KEY")
+    if not api_key:
+        raise RuntimeError(
+            "CHAT_PROVIDER=poe requires POE_API_KEY. "
+        )
+
+    from langchain_openai import ChatOpenAI
+    return ChatOpenAI(
+        model=os.getenv("POE_MODEL", "claude-3-5-sonnet"),
+        temperature=temperature,
+        api_key=api_key,
+        base_url=base_url,
+    )
+
+
 def build_chat_model():
     # Default to local so a fresh clone works without cloud API keys; use CHAT_PROVIDER=google etc. otherwise.
     provider = os.getenv("CHAT_PROVIDER", "local").lower()
@@ -156,6 +173,9 @@ def build_chat_model():
 
     if provider == "anthropic":
         return _build_anthropic_llm(temperature)
+
+    if provider == "poe":
+        return _build_poe_llm(temperature)
 
     raise ValueError(
         f"Unsupported CHAT_PROVIDER={provider!r}. "

@@ -10,6 +10,7 @@ sentencepiece
 accelerate
 torch
 langchain
+langchain-openai
 langchain-anthropic
 langchain-google-genai
 langchain-huggingface
