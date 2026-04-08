@@ -5,7 +5,7 @@ from fastapi import FastAPI
 
 load_dotenv()
 
-from app.chat.chat import router as chat_router
+from app.chat import router as chat_router
 from app.diagnostics import router as diagnostics_router
 from app.llm import build_chat_model
 from app.agent import build_agent
